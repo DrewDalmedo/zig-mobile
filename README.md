@@ -99,7 +99,8 @@ refuse to install over the old app: uninstall it once with
 ## What has been tested
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs these checks on
-every push, on GitHub's Linux, Windows and macOS machines:
+every pull request and every push to `main`, on GitHub's Linux, Windows and
+macOS machines:
 
 - **Desktop.** Builds on all three, and starts the app without a display to
   see that it comes up. The Linux machine also cross-compiles for Windows.

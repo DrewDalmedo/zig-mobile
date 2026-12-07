@@ -1,7 +1,9 @@
 name: CI
 
+# Pushes to other branches are checked through their pull request.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -89,7 +91,6 @@ jobs:
             adb exec-out screencap -p > android.png
             adb logcat -d -s SDL SDL/APP | tee logcat.txt
             grep -q "SDL 3" logcat.txt
-            echo "PNG-BEGIN"; base64 -w 120 android.png; echo "PNG-END"
 
       - uses: actions/upload-artifact@v6
         if: always()
@@ -145,7 +146,6 @@ jobs:
           xcrun simctl terminate booted com.example.zigmobile || true
           cat run.log
           grep -q "SDL 3" run.log
-          echo "PNG-BEGIN"; base64 < ios.png | fold -w 120; echo; echo "PNG-END"
 
       - uses: actions/upload-artifact@v6
         if: always()
