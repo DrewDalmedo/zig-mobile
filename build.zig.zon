@@ -1,0 +1,31 @@
+.{
+    .name = .zig_mobile,
+    .version = "0.1.0",
+    .fingerprint = 0x7023f8676ab82190,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        // SDL packaged for the Zig build system. Builds SDL for desktop
+        // targets (Windows, Linux, macOS) with no system dependencies.
+        .sdl = .{
+            .url = "git+https://github.com/castholm/SDL.git#90c9a9dcfa4fb086d5d0f671dfc71d9bf2650352",
+            .hash = "sdl-0.6.2+3.4.22-SDL--knSqQHM1d7ZCdXNMmiDwu60a6WPrVQsdOg7CStx",
+            .lazy = true,
+        },
+        // The official SDL source tree, compiled by build/sdl.zig for iOS and
+        // Android (which the package above does not cover). It also provides
+        // the Java half of SDL's Android port.
+        .sdl_source = .{
+            .url = "https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.22.tar.gz",
+            .hash = "N-V-__8AAIq1-QLLhsCYdRs17M-rIDjMhn4_QfAlQWDnaLJq",
+            .lazy = true,
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "build",
+        "src",
+        "android",
+        "README.md",
+    },
+}
