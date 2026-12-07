@@ -48,12 +48,14 @@ open -a Simulator                                  # boot a simulator
 zig build run -Dtarget=aarch64-ios-simulator       # install and start the app
 ```
 
-On an Intel Mac the simulator target is `x86_64-ios-simulator`.
+On an Intel Mac the simulator target is `x86_64-ios-simulator` (the build
+script handles it the same way, but nobody has tried it yet).
 
 To run on a real device, the app bundle has to be signed with your Apple
 developer identity, which this example leaves to you. With a development
 certificate in your keychain and a provisioning profile for the bundle ID, it
-goes roughly like this:
+goes roughly like this. Take it as a starting point: these steps have not been
+run against this project.
 
 ```sh
 zig build -Dtarget=aarch64-ios
