@@ -351,7 +351,9 @@ pub const Sdk = struct {
         // Android only installs signed APKs. Signing has to come last, since
         // the signature covers the whole file.
         const keystore = options.keystore orelse sdk.addDebugKeystore();
-        const sign = sdk.command("apksigner", &.{ sdk.java, "-jar", sdk.apksigner_jar, "sign" });
+        // apksigner loads a native library, which newer JDKs warn about
+        // unless they are told that it is expected.
+        const sign = sdk.command("apksigner", &.{ sdk.java, "--enable-native-access=ALL-UNNAMED", "-jar", sdk.apksigner_jar, "sign" });
         sign.addArgs(&.{ "--min-sdk-version", min_api });
         sign.addArg("--ks");
         sign.addFileArg(keystore.file);

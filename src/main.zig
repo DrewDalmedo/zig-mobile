@@ -273,12 +273,17 @@ const App = struct {
             .h = half * 2,
         });
 
-        // Text goes inside the safe area, clear of notches and system bars.
+        // Text goes inside the safe area, clear of notches and system bars,
+        // and shrinks when the screen is too narrow for the longest line.
         var safe: c.SDL_Rect = .{};
         _ = c.SDL_GetRenderSafeArea(r, &safe);
-        const text_scale = 1.5 * app.scale();
-        const line_height: f32 = 1.5 * @as(comptime_float, c.SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
+        const char_size: f32 = c.SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
+        const line_height = 1.5 * char_size;
         const margin = 8;
+        var longest: usize = 0;
+        for (&app.hud) |*line| longest = @max(longest, std.mem.sliceTo(line, 0).len);
+        const full_width = @as(f32, @floatFromInt(longest)) * char_size + 2 * margin;
+        const text_scale = @min(1.5 * app.scale(), @as(f32, @floatFromInt(@max(safe.w, 1))) / full_width);
         _ = c.SDL_SetRenderScale(r, text_scale, text_scale);
         _ = c.SDL_SetRenderDrawColorFloat(r, 0.85, 0.87, 0.92, 1);
         for (&app.hud, 0..) |*line, i| {
