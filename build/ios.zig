@@ -79,8 +79,20 @@ pub const Sdk = struct {
 
         // Where to find the system libraries and frameworks.
         compile.root_module.addLibraryPath(.{ .cwd_relative = b.pathJoin(&.{ sdk.path, "usr", "lib" }) });
-        compile.root_module.addSystemFrameworkPath(.{ .cwd_relative = b.pathJoin(&.{ sdk.path, "System", "Library", "Frameworks" }) });
+        for (framework_dirs) |dir| {
+            const path = b.pathJoin(&.{ sdk.path, dir });
+            if (exists(b, path)) compile.root_module.addSystemFrameworkPath(.{ .cwd_relative = path });
+        }
     }
+
+    /// Where an SDK keeps its frameworks. Since iOS 26, parts of the public
+    /// frameworks are frameworks of their own in a second directory (UIKit's
+    /// headers include some from UIUtilities, for one), which Apple's own
+    /// compiler searches without being told.
+    const framework_dirs = [_][]const u8{
+        "System/Library/Frameworks",
+        "System/Library/SubFrameworks",
+    };
 
     /// Lets a translate-c step find the SDK's C headers.
     pub fn configureTranslateC(sdk: *const Sdk, translate: *Step.TranslateC) void {
@@ -196,3 +208,8 @@ pub const Sdk = struct {
         return &launch.step;
     }
 };
+
+fn exists(b: *Build, path: []const u8) bool {
+    std.Io.Dir.cwd().access(b.graph.io, path, .{}) catch return false;
+    return true;
+}
