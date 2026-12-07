@@ -1,0 +1,157 @@
+name: CI
+
+# Pushes to other branches are checked through their pull request.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG_VERSION: 0.17.1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Build
+        run: zig build
+
+      - name: Cross-compile for Windows
+        if: runner.os == 'Linux'
+        run: zig build -Dtarget=x86_64-windows
+
+      # Starts the app without a display and checks that it logs its
+      # start-up message and is still alive a few seconds later.
+      - name: Smoke test
+        run: |
+          SDL_VIDEO_DRIVER=dummy SDL_RENDER_DRIVER=software ./zig-out/bin/zig-mobile > run.log 2>&1 &
+          pid=$!
+          sleep 5
+          cat run.log
+          kill -0 $pid
+          kill $pid
+          grep "SDL 3" run.log
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      # The runner comes with the Android SDK, the NDK and a JDK.
+      - name: Build APK
+        run: zig build -Dandroid
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: android-apk
+          path: zig-out/zig-mobile.apk
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Installs and starts the app in an emulator and checks that it logs
+      # its start-up message.
+      - name: Smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          script: |
+            zig build run -Dtarget=x86_64-linux-android
+            sleep 20
+            adb exec-out screencap -p > android.png
+            adb logcat -d -s SDL SDL/APP | tee logcat.txt
+            grep -q "SDL 3" logcat.txt
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: android-smoke-test
+          path: |
+            android.png
+            logcat.txt
+          if-no-files-found: ignore
+
+  ios:
+    name: iOS
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Build for devices
+        run: zig build -Dtarget=aarch64-ios
+
+      - name: Build for the simulator
+        run: zig build -Dtarget=aarch64-ios-simulator
+
+      - name: Package app bundle
+        run: tar -czf zig-mobile-simulator.app.tar.gz -C zig-out zig-mobile.app
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ios-simulator-app
+          path: zig-mobile-simulator.app.tar.gz
+
+      # Installs and starts the app in a simulator and checks that it logs
+      # its start-up message.
+      - name: Smoke test
+        run: |
+          device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" > /dev/null
+          zig build run -Dtarget=aarch64-ios-simulator > run.log 2>&1 &
+          pid=$!
+          # A simulator on a CI machine is slow just after booting: it can
+          # take minutes to install and start the app.
+          for i in $(seq 1 120); do
+            grep -q "SDL 3" run.log && break
+            kill -0 $pid 2> /dev/null || break
+            sleep 3
+          done
+          sleep 5
+          xcrun simctl io booted screenshot ios.png || true
+          xcrun simctl terminate booted com.example.zigmobile || true
+          cat run.log
+          grep -q "SDL 3" run.log
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ios-smoke-test
+          path: |
+            ios.png
+            run.log
+          if-no-files-found: ignore
