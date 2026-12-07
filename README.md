@@ -27,7 +27,7 @@ the booted iOS simulator, or on the connected Android device or emulator.
 `-Doptimize=fast` or `-Doptimize=small` makes a release build.
 
 The first build of each target downloads SDL and compiles it, which takes a
-minute or so. After that, builds take seconds.
+couple of minutes. After that, builds take seconds.
 
 ### Windows
 
@@ -95,6 +95,24 @@ The APK is signed with a debug key that is generated on first use and kept in
 refuse to install over the old app: uninstall it once with
 `adb uninstall com.example.zigmobile`. To sign with your own key, pass a
 `keystore` to `addApk` in `build.zig`.
+
+## What has been tested
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs these checks on
+every push, on GitHub's Linux, Windows and macOS machines:
+
+- **Desktop.** Builds on all three, and starts the app without a display to
+  see that it comes up. The Linux machine also cross-compiles for Windows.
+- **Android.** Builds the APK, installs and starts it in an emulator
+  (Android 15, x86_64) with `zig build run`, and looks for the app's start-up
+  line in the log.
+- **iOS.** Builds for devices and for the simulator, installs and starts the
+  app in an iPhone simulator with `zig build run`, and looks for the same
+  line in its output.
+
+Not tested: real phones and tablets. The `arm64-v8a` half of the APK is built
+but has only ever been run as `x86_64`, and the iOS device build has never
+been signed and installed.
 
 ## How it works
 
