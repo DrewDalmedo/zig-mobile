@@ -128,13 +128,28 @@ jobs:
         run: |
           device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device"
+          xcrun simctl bootstatus "$device" > /dev/null
+          date
           zig build run -Dtarget=aarch64-ios-simulator > run.log 2>&1 &
-          sleep 45
+          for i in $(seq 1 30); do grep -q "SDL 3" run.log && break; sleep 3; done
+          date
           xcrun simctl io booted screenshot ios.png || true
-          xcrun simctl terminate booted com.example.zigmobile || true
           cat run.log
-          grep "SDL 3" run.log
+          if ! grep -q "SDL 3" run.log; then
+            echo "--- DEBUG: processes"; ps aux | grep -i "simctl\|zig" | grep -v grep | cut -c1-300 || true
+            echo "--- DEBUG: installed?"; xcrun simctl listapps booted | grep -B2 -A12 zigmobile | head -40 || true
+            pkill -f "zig build" || true; pkill -f "simctl launch" || true; pkill -f "simctl install" || true
+            echo "--- DEBUG: manual install"; time xcrun simctl install booted zig-out/zig-mobile.app || true
+            echo "--- DEBUG: manual launch"; xcrun simctl launch booted com.example.zigmobile || true
+            sleep 8
+            echo "--- DEBUG: log"; xcrun simctl spawn booted log show --last 3m --predicate 'process CONTAINS "zig-mobile" OR eventMessage CONTAINS "zigmobile"' | tail -60 | cut -c1-400 || true
+            xcrun simctl io booted screenshot ios.png || true
+            echo "--- DEBUG: console launch"; xcrun simctl terminate booted com.example.zigmobile || true
+            (xcrun simctl launch --console booted com.example.zigmobile > run2.log 2>&1 &) ; sleep 10; cat run2.log || true
+            ls -la zig-out/zig-mobile.app; cat zig-out/zig-mobile.app/Info.plist | head -20; codesign -dvv zig-out/zig-mobile.app/zig-mobile 2>&1 | head -12 || true
+            exit 1
+          fi
+          xcrun simctl terminate booted com.example.zigmobile || true
 
       - uses: actions/upload-artifact@v6
         if: always()
