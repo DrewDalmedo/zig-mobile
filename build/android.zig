@@ -84,8 +84,15 @@ pub const Sdk = struct {
         not_found: []const u8,
     };
 
+    pub const FindOptions = struct {
+        /// Default: the ANDROID_HOME environment variable.
+        sdk_path: ?[]const u8 = null,
+        /// Default: the newest NDK in the SDK's `ndk` directory.
+        ndk_path: ?[]const u8 = null,
+    };
+
     /// Locates the Android SDK, the NDK and a JDK on this machine.
-    pub fn find(b: *Build) FindResult {
+    pub fn find(b: *Build, options: FindOptions) FindResult {
         // What follows looks at environment variables and at directories
         // outside the project, which the build system cannot watch for
         // changes, so tell it not to reuse the result of this function.
@@ -94,10 +101,7 @@ pub const Sdk = struct {
         const env = &b.graph.environ_map;
         const exe = b.graph.host.result.exeFileExt();
 
-        const sdk_option = b.option([]const u8, "android-sdk", "Path to the Android SDK (default: $ANDROID_HOME)");
-        const ndk_option = b.option([]const u8, "android-ndk", "Path to the Android NDK (default: the newest in <sdk>/ndk)");
-
-        const root = sdk_option orelse env.get("ANDROID_HOME") orelse env.get("ANDROID_SDK_ROOT") orelse
+        const root = options.sdk_path orelse env.get("ANDROID_HOME") orelse env.get("ANDROID_SDK_ROOT") orelse
             return .{ .not_found =
             \\Android SDK not found. Set ANDROID_HOME or pass -Dandroid-sdk=<path>.
             \\Android Studio installs it to ~/Android/Sdk (Linux), ~/Library/Android/sdk
@@ -116,7 +120,7 @@ pub const Sdk = struct {
             return .{ .not_found = b.fmt("no Android platform {d} or newer in {s}/platforms. Install one with: sdkmanager \"platforms;android-{d}\"", .{ target_api_level, root, target_api_level }) };
         }
 
-        const ndk = ndk_option orelse env.get("ANDROID_NDK_HOME") orelse env.get("ANDROID_NDK_ROOT") orelse ndk: {
+        const ndk = options.ndk_path orelse env.get("ANDROID_NDK_HOME") orelse env.get("ANDROID_NDK_ROOT") orelse ndk: {
             const version = newestVersion(b, b.pathJoin(&.{ root, "ndk" }), "") orelse
                 return .{ .not_found = b.fmt("no Android NDK in {s}/ndk. Install one with: sdkmanager --install ndk-bundle (or pick a version under 'SDK Tools' in Android Studio), or pass -Dandroid-ndk=<path>.", .{root}) };
             break :ndk b.pathJoin(&.{ root, "ndk", version });

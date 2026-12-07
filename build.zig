@@ -30,19 +30,24 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const android_all_abis = b.option(bool, "android", "Build an Android APK that contains every supported ABI") orelse false;
+    const android_sdk: android.Sdk.FindOptions = .{
+        .sdk_path = b.option([]const u8, "android-sdk", "Path to the Android SDK (default: $ANDROID_HOME)"),
+        .ndk_path = b.option([]const u8, "android-ndk", "Path to the Android NDK (default: the newest in <sdk>/ndk)"),
+    };
+    const ios_sdk = b.option([]const u8, "ios-sdk", "Path to the iOS SDK (default: ask xcrun)");
 
     const run_step = b.step("run", "Build and start the app");
 
     if (android_all_abis) {
-        buildAndroid(b, run_step, android.Abi.all, optimize);
+        buildAndroid(b, run_step, android_sdk, android.Abi.all, optimize);
     } else if (target.result.abi.isAndroid()) {
         // -Dtarget=aarch64-linux-android builds an APK for just that ABI,
         // which is quicker while developing.
         const abi = android.Abi.fromArch(target.result.cpu.arch) orelse
             return fail(b, run_step, "unsupported Android architecture; use aarch64-linux-android or x86_64-linux-android");
-        buildAndroid(b, run_step, &.{abi}, optimize);
+        buildAndroid(b, run_step, android_sdk, &.{abi}, optimize);
     } else if (target.result.os.tag == .ios) {
-        buildIos(b, run_step, ios.resolveTarget(b, target), optimize);
+        buildIos(b, run_step, ios_sdk, ios.resolveTarget(b, target), optimize);
     } else {
         buildDesktop(b, run_step, target, optimize);
     }
@@ -70,8 +75,14 @@ fn buildDesktop(b: *std.Build, run_step: *std.Build.Step, target: std.Build.Reso
 }
 
 /// iOS: an executable in an app bundle.
-fn buildIos(b: *std.Build, run_step: *std.Build.Step, target: std.Build.ResolvedTarget, optimize: std.builtin.Optimize) void {
-    const sdk = switch (ios.Sdk.find(b, target.result)) {
+fn buildIos(
+    b: *std.Build,
+    run_step: *std.Build.Step,
+    sdk_path: ?[]const u8,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.Optimize,
+) void {
+    const sdk = switch (ios.Sdk.find(b, target.result, sdk_path)) {
         .found => |sdk| sdk,
         .not_found => |message| return fail(b, run_step, message),
     };
@@ -113,8 +124,14 @@ fn buildIos(b: *std.Build, run_step: *std.Build.Step, target: std.Build.Resolved
 }
 
 /// Android: a shared library per ABI, loaded by a Java activity, in an APK.
-fn buildAndroid(b: *std.Build, run_step: *std.Build.Step, abis: []const android.Abi, optimize: std.builtin.Optimize) void {
-    const sdk = switch (android.Sdk.find(b)) {
+fn buildAndroid(
+    b: *std.Build,
+    run_step: *std.Build.Step,
+    sdk_options: android.Sdk.FindOptions,
+    abis: []const android.Abi,
+    optimize: std.builtin.Optimize,
+) void {
+    const sdk = switch (android.Sdk.find(b, sdk_options)) {
         .found => |sdk| sdk,
         .not_found => |message| return fail(b, run_step, message),
     };

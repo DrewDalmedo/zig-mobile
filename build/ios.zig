@@ -36,13 +36,15 @@ pub const Sdk = struct {
     /// Locates the SDK for devices or for the simulator. They are separate
     /// SDKs: the simulator runs iOS apps that are compiled for the Mac's CPU
     /// against a Mac build of the iOS system libraries.
-    pub fn find(b: *Build, target: std.Target) FindResult {
+    ///
+    /// `path_override` skips the search; by default `xcrun` is asked.
+    pub fn find(b: *Build, target: std.Target, path_override: ?[]const u8) FindResult {
         // The answer depends on what is installed on this machine, which the
         // build system cannot watch for changes, so tell it not to reuse the
         // result of this function.
         b.graph.poisonCache();
 
-        const path = b.option([]const u8, "ios-sdk", "Path to the iOS SDK (default: ask xcrun)") orelse path: {
+        const path = path_override orelse path: {
             const name = if (target.abi == .simulator) "iphonesimulator" else "iphoneos";
             switch (b.runFallible(&.{ "xcrun", "--sdk", name, "--show-sdk-path" }, .{})) {
                 .success => |stdout| break :path std.mem.trim(u8, stdout, " \r\n"),
@@ -61,8 +63,8 @@ pub const Sdk = struct {
     /// Points an executable or library at the SDK.
     pub fn configureCompile(sdk: *const Sdk, compile: *Step.Compile) void {
         const b = sdk.b;
-        // The same description of the SDK that `zig libc` prints for macOS.
-        // From `darwin_sdk_dir` Zig also derives where the frameworks are.
+        // Zig does not ship Apple's libc, so describe where the SDK keeps
+        // it. This is what `zig libc` prints on a Mac, for the macOS SDK.
         const libc_file = b.addWriteFiles().add("ios.libc", b.fmt(
             \\include_dir={0s}/usr/include
             \\sys_include_dir={0s}/usr/include
@@ -74,6 +76,10 @@ pub const Sdk = struct {
             \\
         , .{sdk.path}));
         compile.setLibCFile(libc_file);
+
+        // Where to find the system libraries and frameworks.
+        compile.root_module.addLibraryPath(.{ .cwd_relative = b.pathJoin(&.{ sdk.path, "usr", "lib" }) });
+        compile.root_module.addSystemFrameworkPath(.{ .cwd_relative = b.pathJoin(&.{ sdk.path, "System", "Library", "Frameworks" }) });
     }
 
     /// Lets a translate-c step find the SDK's C headers.

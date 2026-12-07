@@ -7,8 +7,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   ZIG_VERSION: 0.17.1
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   desktop:
@@ -18,21 +26,18 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: mlugg/setup-zig@v2
         with:
           version: ${{ env.ZIG_VERSION }}
 
       - name: Build
-        run: zig build 2>&1 | tee build.log
+        run: zig build
 
       - name: Cross-compile for Windows
         if: runner.os == 'Linux'
-        run: zig build -Dtarget=x86_64-windows 2>&1 | tee build.log
+        run: zig build -Dtarget=x86_64-windows
 
       # Starts the app without a display and checks that it logs its
       # start-up message and is still alive a few seconds later.
@@ -45,32 +50,21 @@ jobs:
           kill -0 $pid
           kill $pid
           grep "SDL 3" run.log
-          echo "::notice title=Smoke test (${{ matrix.os }})::$(grep 'SDL 3' run.log)"
-
-      - name: Report failure
-        if: failure()
-        run: |
-          for f in build.log run.log; do
-            [ -f $f ] && echo "::error title=$f::$(tail -c 3000 $f | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-          done; true
 
   android:
     name: Android
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: mlugg/setup-zig@v2
         with:
           version: ${{ env.ZIG_VERSION }}
 
       # The runner comes with the Android SDK, the NDK and a JDK.
       - name: Build APK
-        run: zig build -Dandroid 2>&1 | tee build.log
+        run: zig build -Dandroid
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: android-apk
           path: zig-out/zig-mobile.apk
@@ -90,15 +84,13 @@ jobs:
           arch: x86_64
           target: google_apis
           script: |
-            zig build run -Dtarget=x86_64-linux-android > build.log 2>&1
+            zig build run -Dtarget=x86_64-linux-android
             sleep 20
-            adb logcat -d > logcat.txt
             adb exec-out screencap -p > android.png
-            grep "SDL/APP" logcat.txt
-            echo "::notice title=Smoke test (Android)::$(grep 'SDL/APP' logcat.txt | grep 'SDL 3')"
-            grep "SDL/APP" logcat.txt | grep -q "SDL 3"
+            adb logcat -d -s SDL SDL/APP | tee logcat.txt
+            grep -q "SDL 3" logcat.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: android-smoke-test
@@ -107,36 +99,25 @@ jobs:
             logcat.txt
           if-no-files-found: ignore
 
-      - name: Report failure
-        if: failure()
-        run: |
-          grep -E "SDL|zigmobile|AndroidRuntime|DEBUG|libc" logcat.txt 2>/dev/null | tail -c 3000 > run.log || true
-          for f in build.log run.log; do
-            [ -f $f ] && echo "::error title=$f::$(tail -c 3000 $f | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-          done; true
-
   ios:
     name: iOS
     runs-on: macos-latest
-    defaults:
-      run:
-        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: mlugg/setup-zig@v2
         with:
           version: ${{ env.ZIG_VERSION }}
 
       - name: Build for devices
-        run: zig build -Dtarget=aarch64-ios 2>&1 | tee build.log
+        run: zig build -Dtarget=aarch64-ios
 
       - name: Build for the simulator
-        run: zig build -Dtarget=aarch64-ios-simulator 2>&1 | tee build.log
+        run: zig build -Dtarget=aarch64-ios-simulator
 
       - name: Package app bundle
         run: tar -czf zig-mobile-simulator.app.tar.gz -C zig-out zig-mobile.app
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ios-simulator-app
           path: zig-mobile-simulator.app.tar.gz
@@ -146,7 +127,6 @@ jobs:
       - name: Smoke test
         run: |
           device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
-          echo "Simulator: $device"
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device"
           zig build run -Dtarget=aarch64-ios-simulator > run.log 2>&1 &
@@ -155,9 +135,8 @@ jobs:
           xcrun simctl terminate booted com.example.zigmobile || true
           cat run.log
           grep "SDL 3" run.log
-          echo "::notice title=Smoke test (iOS)::$(grep 'SDL 3' run.log)"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: ios-smoke-test
@@ -165,10 +144,3 @@ jobs:
             ios.png
             run.log
           if-no-files-found: ignore
-
-      - name: Report failure
-        if: failure()
-        run: |
-          for f in build.log run.log; do
-            [ -f $f ] && echo "::error title=$f::$(tail -c 3000 $f | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-          done; true
